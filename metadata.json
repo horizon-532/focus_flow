@@ -1,0 +1,6 @@
+{
+  "name": "FocusFlow",
+  "description": "Focus Better. Achieve More. A modern student productivity platform featuring a Pomodoro focus room, task manager, study planner, habit tracker, live analytics, achievements, and seminar presentation mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
