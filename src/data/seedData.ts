@@ -93,6 +93,12 @@ export const DEFAULT_SETTINGS: UserSettings = {
     autoStartBreaks: false,
   },
   signedIn: true,
+  voice: {
+    speakResponses: true,
+    speechRate: 0.94,
+    recognitionLang: 'en-IN',
+    selectedVoiceName: '',
+  },
 };
 
 export function createSampleTasks(): TaskItem[] {

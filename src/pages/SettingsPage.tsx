@@ -1,6 +1,14 @@
-import { useState } from 'react';
-import { Moon, RotateCcw, Sun, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Mic, Moon, RotateCcw, Sun, Trash2, Volume2 } from 'lucide-react';
 import { useFocusFlow } from '../context/FocusFlowContext';
+import type { VoiceLanguageMode } from '../types/focusflow';
+import {
+  getAvailableVoices,
+  getRankedVoices,
+  getVoiceQualityLabel,
+  isSpeechSynthesisSupported,
+  speakText,
+} from '../utils/voiceSpeech';
 
 export function SettingsPage() {
   const {
@@ -8,6 +16,9 @@ export function SettingsPage() {
     toggleTheme,
     updateSettings,
     updateTimerSettings,
+    updateVoicePreferences,
+    clearVoiceHistory,
+    setVoiceOpen,
     resetToSampleData,
     clearAllData,
     pushToast,
@@ -16,6 +27,20 @@ export function SettingsPage() {
   const [studentName, setStudentName] = useState(state.settings.studentName);
   const [email, setEmail] = useState(state.settings.email);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+
+  useEffect(() => {
+    if (!isSpeechSynthesisSupported()) return;
+    const load = () => setVoices(getAvailableVoices());
+    load();
+    window.speechSynthesis.addEventListener?.('voiceschanged', load);
+    return () => window.speechSynthesis.removeEventListener?.('voiceschanged', load);
+  }, []);
+
+  const rankedVoices = useMemo(
+    () => getRankedVoices(voices, state.settings.voice?.recognitionLang ?? 'en-IN'),
+    [voices, state.settings.voice?.recognitionLang]
+  );
 
   const handleSaveProfile = () => {
     updateSettings({
@@ -168,6 +193,129 @@ export function SettingsPage() {
             className="w-4.5 h-4.5 accent-[#456BFF]"
           />
         </label>
+      </section>
+
+      {/* Voice AI Preferences */}
+      <section className="rounded-2xl bg-white dark:bg-[#121931] border border-slate-200/90 dark:border-slate-800 p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
+              FocusFlow Voice AI
+            </h2>
+            <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+              100% free browser-native voice assistant supporting English and Punjabi-English (Punglish).
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setVoiceOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#456BFF] hover:bg-[#3558EE] text-white text-sm font-medium transition-colors whitespace-nowrap self-start sm:self-auto"
+          >
+            <Mic className="w-4 h-4" />
+            Open Assistant
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
+              Recognition language
+            </span>
+            <select
+              value={state.settings.voice?.recognitionLang ?? 'en-IN'}
+              onChange={(e) =>
+                updateVoicePreferences({ recognitionLang: e.target.value as VoiceLanguageMode })
+              }
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1020] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
+            >
+              <option value="en-IN">English &amp; Punglish (en-IN)</option>
+              <option value="en-US">English (en-US)</option>
+              <option value="pa-IN">Punjabi (pa-IN)</option>
+            </select>
+          </label>
+
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
+              Spoken reply speed ({(state.settings.voice?.speechRate ?? 0.94).toFixed(2)}x)
+            </span>
+            <input
+              type="range"
+              min={0.75}
+              max={1.25}
+              step={0.05}
+              value={state.settings.voice?.speechRate ?? 0.94}
+              onChange={(e) => updateVoicePreferences({ speechRate: Number(e.target.value) })}
+              className="w-full accent-[#456BFF] mt-2.5"
+            />
+          </label>
+        </div>
+
+        {rankedVoices.length > 0 && (
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
+                Speaker voice (ranked clearest first)
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  speakText({
+                    text: 'Hi! I am FocusFlow Voice AI. Your study plan is ready whenever you are.',
+                    rate: state.settings.voice?.speechRate ?? 0.94,
+                    langMode: state.settings.voice?.recognitionLang ?? 'en-IN',
+                    voiceName: state.settings.voice?.selectedVoiceName ?? '',
+                  })
+                }
+                className="inline-flex items-center gap-1 text-xs font-medium text-[#456BFF] dark:text-[#38BDF8] hover:underline"
+              >
+                <Volume2 className="w-3.5 h-3.5" />
+                Test Voice
+              </button>
+            </div>
+            <select
+              aria-label="Speaker voice"
+              value={
+                rankedVoices.some((v) => v.name === state.settings.voice?.selectedVoiceName)
+                  ? state.settings.voice?.selectedVoiceName ?? ''
+                  : ''
+              }
+              onChange={(e) => updateVoicePreferences({ selectedVoiceName: e.target.value })}
+              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0B1020] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white"
+            >
+              <option value="">Auto (clearest natural English voice)</option>
+              {rankedVoices.slice(0, 20).map((v, idx) => (
+                <option key={`${v.voiceURI || v.name}-${v.lang}-${idx}`} value={v.name}>
+                  {v.name} ({v.lang} · {getVoiceQualityLabel(v)})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+          <label className="flex items-center gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={state.settings.voice?.speakResponses ?? true}
+              onChange={(e) => updateVoicePreferences({ speakResponses: e.target.checked })}
+              className="w-4.5 h-4.5 accent-[#456BFF]"
+            />
+            <span className="text-sm text-slate-700 dark:text-slate-200">
+              Speak assistant responses aloud
+            </span>
+          </label>
+
+          <button
+            type="button"
+            onClick={() => {
+              clearVoiceHistory();
+              pushToast({ title: 'Voice conversation history cleared' });
+            }}
+            className="text-xs font-medium text-rose-600 dark:text-rose-400 hover:underline"
+          >
+            Clear voice history ({state.voiceHistory?.length ?? 0})
+          </button>
+        </div>
       </section>
 
       {/* Local Data Management */}

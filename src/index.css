@@ -114,3 +114,12 @@
 .dark .glass-card {
   background: rgba(18, 25, 49, 0.82);
 }
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

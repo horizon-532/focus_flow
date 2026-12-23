@@ -11,12 +11,16 @@ import type {
   AppState,
   FocusSessionRecord,
   HabitItem,
+  PendingFocusLaunch,
   StudySession,
   Subject,
   TaskItem,
   TimerMode,
   ToastMessage,
   UserSettings,
+  VoiceMessage,
+  VoicePreferences,
+  VoiceTimetableSlot,
 } from '../types/focusflow';
 import { getAchievementProgressMap } from '../utils/metrics';
 
@@ -41,11 +45,16 @@ function loadInitialState(): AppState {
           ...DEFAULT_SETTINGS.timer,
           ...(parsed.settings?.timer ?? {}),
         },
+        voice: {
+          ...DEFAULT_SETTINGS.voice!,
+          ...(parsed.settings?.voice ?? {}),
+        },
       },
       unlockedAchievements: Array.isArray(parsed.unlockedAchievements)
         ? parsed.unlockedAchievements
         : [],
       hasInitializedSampleData: true,
+      voiceHistory: Array.isArray(parsed.voiceHistory) ? parsed.voiceHistory.slice(-60) : [],
     };
   } catch {
     return createSampleState();
@@ -98,6 +107,23 @@ interface FocusFlowContextValue {
   // Data Management
   resetToSampleData: () => void;
   clearAllData: () => void;
+
+  // Voice AI Assistant
+  voiceOpen: boolean;
+  setVoiceOpen: (open: boolean) => void;
+  updateVoicePreferences: (partial: Partial<VoicePreferences>) => void;
+  appendVoiceMessage: (msg: VoiceMessage) => void;
+  updateVoiceMessage: (id: string, partial: Partial<VoiceMessage>) => void;
+  clearVoiceHistory: () => void;
+  saveStudySessionsBatch: (slots: VoiceTimetableSlot[], options?: { replaceDate?: string }) => number;
+  pendingFocusLaunch: PendingFocusLaunch | null;
+  launchFocusTimer: (params: {
+    mode: TimerMode;
+    durationMinutes: number;
+    subject: Subject;
+    taskTitle?: string;
+  }) => void;
+  clearPendingFocusLaunch: () => void;
 }
 
 const FocusFlowContext = createContext<FocusFlowContextValue | null>(null);
@@ -105,6 +131,8 @@ const FocusFlowContext = createContext<FocusFlowContextValue | null>(null);
 export const FocusFlowProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<AppState>(loadInitialState);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [pendingFocusLaunch, setPendingFocusLaunch] = useState<PendingFocusLaunch | null>(null);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -444,6 +472,93 @@ export const FocusFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
   }, [pushToast]);
 
+  // Voice AI Assistant methods
+  const updateVoicePreferences = useCallback((partial: Partial<VoicePreferences>) => {
+    setState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        voice: {
+          ...DEFAULT_SETTINGS.voice!,
+          ...(prev.settings.voice ?? {}),
+          ...partial,
+        },
+      },
+    }));
+  }, []);
+
+  const appendVoiceMessage = useCallback((msg: VoiceMessage) => {
+    setState((prev) => ({
+      ...prev,
+      voiceHistory: [...(prev.voiceHistory ?? []).slice(-59), msg],
+    }));
+  }, []);
+
+  const updateVoiceMessage = useCallback((id: string, partial: Partial<VoiceMessage>) => {
+    setState((prev) => ({
+      ...prev,
+      voiceHistory: (prev.voiceHistory ?? []).map((m) => (m.id === id ? { ...m, ...partial } : m)),
+    }));
+  }, []);
+
+  const clearVoiceHistory = useCallback(() => {
+    setState((prev) => ({ ...prev, voiceHistory: [] }));
+  }, []);
+
+  const saveStudySessionsBatch = useCallback(
+    (slots: VoiceTimetableSlot[], options?: { replaceDate?: string }): number => {
+      const studySlots = slots.filter((s) => !s.isBreak);
+      if (studySlots.length === 0) return 0;
+
+      const created: StudySession[] = studySlots.map((slot) => ({
+        id: makeId('plan'),
+        title: slot.title,
+        subject: slot.subject,
+        date: slot.date,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        plannedMinutes: getMinutesBetweenTimes(slot.startTime, slot.endTime),
+        actualMinutes: 0,
+        completed: false,
+      }));
+
+      setState((prev) => {
+        const base = options?.replaceDate
+          ? prev.studySessions.filter((s) => s.date !== options.replaceDate)
+          : prev.studySessions;
+        return {
+          ...prev,
+          studySessions: [...base, ...created].sort((a, b) =>
+            `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`)
+          ),
+        };
+      });
+
+      pushToast({
+        title: options?.replaceDate ? 'Study schedule replaced' : 'Study schedule saved',
+        description: `${created.length} revision blocks added to your Study Planner.`,
+        tone: 'success',
+      });
+      return created.length;
+    },
+    [pushToast]
+  );
+
+  const launchFocusTimer = useCallback(
+    (params: { mode: TimerMode; durationMinutes: number; subject: Subject; taskTitle?: string }) => {
+      setPendingFocusLaunch({
+        ...params,
+        autoStart: true,
+        token: Date.now(),
+      });
+    },
+    []
+  );
+
+  const clearPendingFocusLaunch = useCallback(() => {
+    setPendingFocusLaunch(null);
+  }, []);
+
   const value = useMemo<FocusFlowContextValue>(
     () => ({
       state,
@@ -470,6 +585,16 @@ export const FocusFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       deleteFocusRecord,
       resetToSampleData,
       clearAllData,
+      voiceOpen,
+      setVoiceOpen,
+      updateVoicePreferences,
+      appendVoiceMessage,
+      updateVoiceMessage,
+      clearVoiceHistory,
+      saveStudySessionsBatch,
+      pendingFocusLaunch,
+      launchFocusTimer,
+      clearPendingFocusLaunch,
     }),
     [
       state,
@@ -496,6 +621,15 @@ export const FocusFlowProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       deleteFocusRecord,
       resetToSampleData,
       clearAllData,
+      voiceOpen,
+      updateVoicePreferences,
+      appendVoiceMessage,
+      updateVoiceMessage,
+      clearVoiceHistory,
+      saveStudySessionsBatch,
+      pendingFocusLaunch,
+      launchFocusTimer,
+      clearPendingFocusLaunch,
     ]
   );
 

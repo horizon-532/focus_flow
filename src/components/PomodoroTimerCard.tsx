@@ -14,6 +14,13 @@ interface PomodoroTimerCardProps {
   onToggleFullscreen?: () => void;
   onCompleteSession?: (mode: TimerMode, minutes: number) => void;
   activeLabel?: string;
+  externalLaunch?: {
+    mode: TimerMode;
+    durationMinutes: number;
+    autoStart: boolean;
+    token: number;
+  } | null;
+  onExternalLaunchHandled?: () => void;
 }
 
 const MODE_META: Record<TimerMode, { label: string; accent: string; track: string }> = {
@@ -32,6 +39,8 @@ export function PomodoroTimerCard({
   onToggleFullscreen,
   onCompleteSession,
   activeLabel,
+  externalLaunch,
+  onExternalLaunchHandled,
 }: PomodoroTimerCardProps) {
   const [mode, setMode] = useState<TimerMode>('focus');
   const [isRunning, setIsRunning] = useState(false);
@@ -47,13 +56,25 @@ export function PomodoroTimerCard({
 
   const [secondsLeft, setSecondsLeft] = useState(durations.focus);
   const completedRef = useRef(false);
+  const lastLaunchTokenRef = useRef<number | null>(null);
 
   // Sync remaining time when durations change while timer is idle
   useEffect(() => {
-    if (!isRunning) {
+    if (!isRunning && lastLaunchTokenRef.current === null) {
       setSecondsLeft(durations[mode]);
     }
   }, [durations, mode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Handle voice-triggered session launch
+  useEffect(() => {
+    if (!externalLaunch || externalLaunch.token === lastLaunchTokenRef.current) return;
+    lastLaunchTokenRef.current = externalLaunch.token;
+    completedRef.current = false;
+    setMode(externalLaunch.mode);
+    setSecondsLeft(Math.max(1, externalLaunch.durationMinutes) * 60);
+    setIsRunning(externalLaunch.autoStart);
+    onExternalLaunchHandled?.();
+  }, [externalLaunch, onExternalLaunchHandled]);
 
   useEffect(() => {
     if (!isRunning) return;
@@ -80,6 +101,7 @@ export function PomodoroTimerCard({
   const handleModeChange = (nextMode: TimerMode) => {
     setIsRunning(false);
     completedRef.current = false;
+    lastLaunchTokenRef.current = null;
     setMode(nextMode);
     setSecondsLeft(durations[nextMode]);
   };
@@ -95,6 +117,7 @@ export function PomodoroTimerCard({
   const handleReset = () => {
     setIsRunning(false);
     completedRef.current = false;
+    lastLaunchTokenRef.current = null;
     setSecondsLeft(durations[mode]);
   };
 

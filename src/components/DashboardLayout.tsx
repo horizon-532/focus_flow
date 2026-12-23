@@ -10,6 +10,7 @@ import {
   Home,
   LayoutDashboard,
   Menu,
+  Mic,
   Moon,
   Presentation,
   Settings,
@@ -18,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { FocusFlowLogo } from './Logo';
+import { VoiceAssistantDrawer } from './VoiceAssistantDrawer';
 import { useFocusFlow } from '../context/FocusFlowContext';
 
 const AVATAR_URL = '/src/assets/images/focusflow_student_avatar_1798021184277.jpg';
@@ -34,7 +36,7 @@ const NAV_ITEMS = [
 ];
 
 export function DashboardLayout() {
-  const { state, toggleTheme } = useFocusFlow();
+  const { state, toggleTheme, voiceOpen, setVoiceOpen } = useFocusFlow();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -98,9 +100,17 @@ export function DashboardLayout() {
         <div className="flex-1 overflow-y-auto px-3.5 py-5">{renderNavLinks()}</div>
 
         <div className="p-3.5 border-t border-slate-200/70 dark:border-slate-800/70 space-y-2">
+          <button
+            type="button"
+            onClick={() => setVoiceOpen(true)}
+            className="flex items-center justify-center gap-2 w-full px-3.5 py-2.5 rounded-xl bg-[#456BFF] hover:bg-[#3558EE] text-white text-sm font-medium transition-colors whitespace-nowrap"
+          >
+            <Mic className="w-4 h-4 shrink-0" />
+            Voice AI Assistant
+          </button>
           <Link
             to="/present"
-            className="flex items-center justify-center gap-2 w-full px-3.5 py-2.5 rounded-xl bg-slate-900 dark:bg-[#456BFF] text-white text-sm font-medium hover:opacity-92 transition-opacity whitespace-nowrap"
+            className="flex items-center justify-center gap-2 w-full px-3.5 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-sm font-medium hover:opacity-92 transition-opacity whitespace-nowrap"
           >
             <Presentation className="w-4 h-4 shrink-0" />
             Presentation Mode
@@ -150,10 +160,21 @@ export function DashboardLayout() {
                 {renderNavLinks(() => setSidebarOpen(false))}
               </div>
               <div className="p-3.5 border-t border-slate-200/70 dark:border-slate-800/70 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarOpen(false);
+                    setVoiceOpen(true);
+                  }}
+                  className="flex items-center justify-center gap-2 w-full px-3.5 py-2.5 rounded-xl bg-[#456BFF] text-white text-sm font-medium"
+                >
+                  <Mic className="w-4 h-4" />
+                  Voice AI Assistant
+                </button>
                 <Link
                   to="/present"
                   onClick={() => setSidebarOpen(false)}
-                  className="flex items-center justify-center gap-2 w-full px-3.5 py-2.5 rounded-xl bg-slate-900 dark:bg-[#456BFF] text-white text-sm font-medium"
+                  className="flex items-center justify-center gap-2 w-full px-3.5 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-sm font-medium"
                 >
                   <Presentation className="w-4 h-4" />
                   Presentation Mode
@@ -204,6 +225,16 @@ export function DashboardLayout() {
 
             <button
               type="button"
+              onClick={() => setVoiceOpen(true)}
+              aria-label="Open FocusFlow Voice AI"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#121931] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Mic className="w-3.5 h-3.5 text-[#456BFF] dark:text-[#38BDF8]" />
+              <span className="hidden sm:inline">Voice AI</span>
+            </button>
+
+            <button
+              type="button"
               onClick={toggleTheme}
               aria-label={`Switch to ${state.settings.theme === 'dark' ? 'light' : 'dark'} mode`}
               className="p-2 rounded-xl text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-colors"
@@ -247,6 +278,23 @@ export function DashboardLayout() {
           </motion.div>
         </main>
       </div>
+
+      {/* Floating Push-to-Talk Voice AI Trigger */}
+      {!voiceOpen && (
+        <motion.button
+          type="button"
+          whileHover={{ scale: 1.05 }}
+          whileTap={{ scale: 0.94 }}
+          onClick={() => setVoiceOpen(true)}
+          aria-label="Open FocusFlow Voice AI Assistant"
+          title="FocusFlow Voice AI"
+          className="fixed bottom-5 right-5 z-40 w-13 h-13 rounded-full bg-gradient-to-br from-[#456BFF] via-[#6C7CFF] to-[#38BDF8] text-white shadow-lg shadow-[#456BFF]/30 flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#456BFF]"
+        >
+          <Mic className="w-5.5 h-5.5" />
+        </motion.button>
+      )}
+
+      <VoiceAssistantDrawer />
     </div>
   );
 }

@@ -7,11 +7,27 @@ import { SUBJECTS, type Subject, type TimerMode } from '../types/focusflow';
 import { formatMinutesAsHours, getTodayFocusMinutes } from '../utils/metrics';
 
 export function FocusRoomPage() {
-  const { state, logFocusSession, deleteFocusRecord, updateTimerSettings } = useFocusFlow();
+  const {
+    state,
+    logFocusSession,
+    deleteFocusRecord,
+    updateTimerSettings,
+    pendingFocusLaunch,
+    clearPendingFocusLaunch,
+  } = useFocusFlow();
   const [selectedSubject, setSelectedSubject] = useState<Subject>('Mathematics');
   const [taskNote, setTaskNote] = useState('');
   const [fullscreen, setFullscreen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [activeLaunch, setActiveLaunch] = useState(pendingFocusLaunch);
+
+  useEffect(() => {
+    if (!pendingFocusLaunch) return;
+    setSelectedSubject(pendingFocusLaunch.subject);
+    if (pendingFocusLaunch.taskTitle) setTaskNote(pendingFocusLaunch.taskTitle);
+    setActiveLaunch(pendingFocusLaunch);
+    clearPendingFocusLaunch();
+  }, [pendingFocusLaunch, clearPendingFocusLaunch]);
 
   const todayMinutes = getTodayFocusMinutes(state);
 
@@ -163,6 +179,8 @@ export function FocusRoomPage() {
             onToggleFullscreen={() => setFullscreen(true)}
             onCompleteSession={handleComplete}
             activeLabel={taskNote.trim() || selectedSubject}
+            externalLaunch={activeLaunch}
+            onExternalLaunchHandled={() => setActiveLaunch(null)}
           />
 
           <button
